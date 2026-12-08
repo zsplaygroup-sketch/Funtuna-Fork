@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -66,9 +66,28 @@ jobs:
           if data==old.read_bytes():
               raise SystemExit('ERRO: OPL nao foi substituido; compilacao cancelada')
           old.write_bytes(data)
+          import json
+          report_path=Path('sdceara-build-report.json')
+          report=json.loads(report_path.read_text(encoding='utf-8'))
+          report['opl_sha256']=actual
+          report['opl_release']='v1.8-systemcnf-corrigido-funtuna'
+          report['opl_bytes']=len(data)
+          report['status']='OPL corrigido inserido no instalador V1 - mesmos bytes testados nos pendrives 64GB/128GB'
+          report_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
           print('OPL v1.8 SYSTEM.CNF CORRIGIDO integrado; bytes:',len(data))
           print('SHA256 OPL:',hashlib.sha256(data).hexdigest())
           PYELF
+      - name: Registrar no GitHub o OPL corrigido dentro da branch V1
+        shell: sh
+        run: |
+          set -eu
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add installer/INSTALLER_CONTENTS/APPS/OPNPS2LD.ELF
+          git diff --cached --exit-code && { echo "ERRO: arquivo corrigido nao foi atualizado na branch"; exit 1; } || true
+          git commit -m "fix: substituir OPL integrado por v1.8 SYSTEM.CNF validado 64/128GB"
+          git push origin HEAD:sd-ceara-funtuna-v1-opl-v18-systemcnf-corrigido
       - name: Aplicar somente barra
         shell: sh
         run: python3 sdceara/aplicar_barra_somente.py .
